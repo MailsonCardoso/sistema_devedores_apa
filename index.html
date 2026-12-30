@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consulta &amp; Negociação de Mensalidades | CMCB12</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            cm2j: {
+              navy: '#0f2942',
+              navyLight: '#1e3a5f',
+              gold: '#d4a017',
+              slateDark: '#0b1120',
+              cardDark: '#1e293b'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="h-full bg-slate-100 text-slate-800 dark:bg-cm2j-slateDark dark:text-slate-100 font-sans antialiased">
+
+  <!-- Toast -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-2"></div>
+
+  <!-- ==================== TELA DE LOGIN SEGURA ==================== -->
+  <div id="loginOverlay" class="fixed inset-0 z-[60] bg-cm2j-navy flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-cm2j-cardDark rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
+      <div class="bg-cm2j-navyLight px-6 py-6 text-center text-white border-b border-white/10">
+        <div class="w-12 h-12 rounded-xl bg-cm2j-gold text-cm2j-navy flex items-center justify-center mx-auto mb-3 shadow-lg">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </div>
+        <h2 class="text-lg font-extrabold tracking-wide">CMCB12 • Acesso Restrito</h2>
+        <p class="text-xs text-amber-300/90 mt-1">Área protegida • Mensalidades 2026</p>
+      </div>
+
+      <form onsubmit="handleSecureLogin(event)" class="p-6 space-y-4 text-sm" autocomplete="off">
+        <div>
+          <label for="loginEmail" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Usuário</label>
+          <input id="loginEmail" type="email" required placeholder="Digite seu usuário"
+            class="w-full h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-medium outline-none focus:ring-2 focus:ring-cm2j-gold" />
+        </div>
+
+        <div>
+          <label for="loginPass" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Senha</label>
+          <div class="relative">
+            <input id="loginPass" type="password" required placeholder="Digite sua senha"
+              class="w-full h-11 pl-3.5 pr-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-medium outline-none focus:ring-2 focus:ring-cm2j-gold" />
+            <button type="button" onclick="toggleLoginPass()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white text-xs font-bold" title="Mostrar/ocultar senha">
+              <span id="loginEye">👁</span>
+            </button>
+          </div>
+        </div>
+
+        <p id="loginError" class="hidden text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 rounded-lg"></p>
+
+        <button id="loginBtn" type="submit" class="w-full h-11 rounded-xl bg-cm2j-navy hover:bg-cm2j-navyLight text-white font-extrabold text-sm shadow transition">
+          Entrar no Sistema
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appContainer" class="hidden min-h-full flex flex-col">
+    <!-- ==================== CABEÇALHO ==================== -->
+    <header class="bg-cm2j-navy text-white border-b border-white/10 px-4 lg:px-6 py-4 shadow-md sticky top-0 z-30">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-cm2j-gold text-cm2j-navy flex items-center justify-center shadow shrink-0">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-extrabold tracking-wide leading-tight">CMCB12 • Mensalidades 2026</h1>
+            <p id="baseStatus" class="text-xs text-amber-300/90">Conectando ao Google Planilhas...</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnToggleView" onclick="toggleReportView()" class="h-10 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold transition flex items-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span id="btnToggleViewLabel">Relatório</span>
+          </button>
+
+          <button onclick="toggleTheme()" class="h-10 w-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition" title="Alternar tema">
+            <svg class="w-5 h-5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+
+          <button onclick="logoutSystem()" class="h-10 px-3 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold transition" title="Sair do sistema">
+            Sair
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== CONTEÚDO PRINCIPAL ==================== -->
+    <main class="flex-1 max-w-[1800px] w-full mx-auto p-3 lg:p-5 space-y-4">
+
+      <!-- TELA 1: CONSULTA & NEGOCIAÇÃO -->
+      <div id="viewMain" class="space-y-4">
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="relative flex-1">
+            <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input id="searchInput" type="text" oninput="renderTable()" placeholder="Buscar aluno pelo nome..."
+              class="w-full h-11 pl-11 pr-10 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-sm font-medium outline-none focus:ring-2 focus:ring-cm2j-gold" />
+            <button onclick="document.getElementById('searchInput').value=''; renderTable();"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white text-xs font-bold" title="Limpar busca">
+              ✕
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between sm:justify-end gap-4 text-xs shrink-0 px-1">
+            <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+              <span class="w-3 h-3 rounded bg-emerald-500"></span> PAGO (vazio)
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-semibold text-rose-700 dark:text-rose-400">
+              <span class="w-3 h-3 rounded bg-rose-500"></span> PENDENTE (valor)
+            </span>
+            <span id="countBadge" class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold">
+              0 aluno(s)
+            </span>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-[11px] text-left border-collapse">
+              <thead id="tableHead" class="bg-cm2j-navy text-white uppercase tracking-wider sticky top-0 z-10"></thead>
+              <tbody id="tableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TELA 2: RELATÓRIO / PRESTAÇÃO DE CONTAS -->
+      <div id="viewReport" class="hidden space-y-4">
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-cm2j-navy dark:text-white">Relatório de Prestação de Contas</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Resumo consolidado de valores devedores, descontos concedidos, acordos e pagamentos recebidos.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="reportStatusFilter" onchange="renderReport()" class="h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold outline-none focus:ring-2 focus:ring-cm2j-gold">
+              <option value="ALL">Todos os status</option>
+              <option value="PAID">Somente Quitados / Pagos</option>
+              <option value="NEGOTIATED">Somente Em Acordo</option>
+              <option value="OPEN">Somente Pendentes</option>
+            </select>
+            <button onclick="exportReportPDF()" class="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Baixar PDF
+            </button>
+            <button onclick="exportExcel()" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Baixar Excel
+            </button>
+          </div>
+        </div>
+
+        <div id="reportKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-cm2j-navy text-white uppercase tracking-wider">
+                <tr>
+                  <th class="px-3 py-3">Aluno</th>
+                  <th class="px-3 py-3">Meses Pendentes</th>
+                  <th class="px-3 py-3 text-right">Vlr. Original</th>
+                  <th class="px-3 py-3 text-right">Desconto</th>
+                  <th class="px-3 py-3 text-right">Vlr. Pago</th>
+                  <th class="px-3 py-3 text-right">Saldo Restante</th>
+                  <th class="px-3 py-3 text-center">Parcelas</th>
+                  <th class="px-3 py-3 text-center">Status</th>
+                  <th class="px-3 py-3">Observações / Acordo</th>
+                </tr>
+              </thead>
+              <tbody id="reportTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ==================== MODAL: CONECTAR GOOGLE PLANILHAS ==================== -->
+  <div id="googleModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-5 py-4 bg-cm2j-navy text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Conectar Google Planilhas</h3>
+          <p class="text-[11px] text-amber-300">Sincronização automática em tempo real (Apps Script)</p>
+        </div>
+        <button onclick="closeGoogleModal()" class="p-2 rounded-lg hover:bg-white/10 text-sm font-bold">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          Cole abaixo a URL do seu <strong>App da Web</strong> gerada no Google Apps Script (ela termina com <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-bold">/exec</code>).
+          Quando conectada, toda vez que você clicar em <strong>Salvar Acordo</strong>, o sistema grava automaticamente na planilha do Google.
+        </p>
+
+        <div>
+          <label class="block font-bold mb-1.5">URL do Google Apps Script (/exec)</label>
+          <input id="googleUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+            class="w-full h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-medium text-xs outline-none focus:ring-2 focus:ring-cm2j-gold" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <button onclick="saveGoogleUrlAndLoad()" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition">
+            Conectar &amp; Carregar Dados
+          </button>
+          <button onclick="disconnectGoogle()" class="h-11 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-rose-600 hover:text-white text-slate-700 dark:text-slate-200 font-bold transition">
+            Desconectar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: NEGOCIAR ==================== -->
+  <div id="negotiateModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-700">
+      <div class="px-5 py-4 bg-cm2j-navy text-white flex items-center justify-between">
+        <div>
+          <h3 id="negName" class="font-bold text-base">Aluno</h3>
+          <p class="text-[11px] text-amber-300">Simulador de Desconto &amp; Negociação</p>
+        </div>
+        <button onclick="closeModal()" class="p-2 rounded-lg hover:bg-white/10 text-sm font-bold">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 text-sm">
+        <div>
+          <p class="text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-2">Situação por Mês</p>
+          <div id="negMonthsGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-2"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1">Tipo de Desconto</label>
+            <select id="negDiscType" onchange="recalcModal()" class="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold">
+              <option value="percent">Percentual (%)</option>
+              <option value="fixed">Valor Fixo (R$)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Desconto</label>
+            <input id="negDiscVal" type="number" min="0" step="0.5" value="0" oninput="recalcModal()" class="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold text-sm" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="setQuickDisc(5)" class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-cm2j-gold hover:text-cm2j-navy text-xs font-bold transition">5%</button>
+          <button onclick="setQuickDisc(10)" class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-cm2j-gold hover:text-cm2j-navy text-xs font-bold transition">10%</button>
+          <button onclick="setQuickDisc(15)" class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-cm2j-gold hover:text-cm2j-navy text-xs font-bold transition">15%</button>
+          <button onclick="setQuickDisc(20)" class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-cm2j-gold hover:text-cm2j-navy text-xs font-bold transition">20%</button>
+          <button onclick="setQuickDisc(30)" class="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-cm2j-gold hover:text-cm2j-navy text-xs font-bold transition">30%</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1">Parcelas</label>
+            <input id="negInst" type="number" min="1" max="24" value="1" oninput="recalcModal()" class="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-bold text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Status</label>
+            <select id="negStatus" class="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold">
+              <option value="OPEN">Pendente</option>
+              <option value="NEGOTIATED">Em acordo / Negociado</option>
+              <option value="PAID">Quitado / Pago</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-cm2j-navy text-white space-y-1 text-xs">
+          <div class="flex justify-between"><span>Total em Aberto:</span><strong id="negSumOrig">R$ 0,00</strong></div>
+          <div class="flex justify-between text-amber-300"><span>Desconto:</span><strong id="negSumDisc">- R$ 0,00</strong></div>
+          <div class="flex justify-between text-sm pt-2 border-t border-white/15"><span>Valor Final:</span><strong id="negSumFinal" class="text-emerald-400">R$ 0,00</strong></div>
+          <p id="negSumInst" class="text-right text-amber-200 text-[11px]"></p>
+        </div>
+
+        <input id="negObs" type="text" placeholder="Observações (ex: vencimento, PIX, responsável)..."
+          class="w-full h-10 px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button onclick="copyWhatsApp()" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Copiar Proposta WhatsApp</button>
+          <button onclick="saveDeal()" class="h-11 rounded-xl bg-cm2j-navy hover:bg-cm2j-navyLight text-white text-xs font-bold transition">Salvar Acordo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MONTH_KEYS = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
+    const GOOGLE_URL_KEY = 'cmcb12_google_script_url';
+    let googleScriptUrl = 'https://script.google.com/macros/s/AKfycbxQR9lP0ms5UxfCBh5DarJyu34fOsyjWe4k7N-1yFQuhR0UtDTs_SI6kM0PVafQC9Fk/exec';
+    let months = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+    let students = [];
+    let currentEditId = null;
+    let lastWorkbook = null;
+    let lastSourceName = '';
+    let isReportView = false;
+
+    function fmt(v) {
+      return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
+    }
+
+    function toast(msg, type = 'info') {
+      const c = document.getElementById('toastContainer');
+      const d = document.createElement('div');
+      const col = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-cm2j-navy';
+      d.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold text-white ${col}`;
+      d.textContent = msg;
+      c.appendChild(d);
+      setTimeout(() => d.remove(), 3500);
+    }
+
+    function updateGoogleDot() {
+      const dot = document.getElementById('googleDot');
+      if (dot) {
+        dot.className = googleScriptUrl
+          ? 'w-2 h-2 rounded-full bg-emerald-400'
+          : 'w-2 h-2 rounded-full bg-slate-400';
+      }
+    }
+
+    function openGoogleModal() {
+      document.getElementById('googleUrlInput').value = googleScriptUrl;
+      const m = document.getElementById('googleModal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    function closeGoogleModal() {
+      const m = document.getElementById('googleModal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+
+    async function saveGoogleUrlAndLoad() {
+      const url = document.getElementById('googleUrlInput').value.trim();
+      if (!url || !url.includes('script.google.com')) {
+        toast('Informe uma URL válida do Google Apps Script (/exec).', 'error');
+        return;
+      }
+      googleScriptUrl = url;
+      localStorage.setItem(GOOGLE_URL_KEY, url);
+      updateGoogleDot();
+      closeGoogleModal();
+      await loadFromGoogleSheets();
+    }
+
+    function disconnectGoogle() {
+      googleScriptUrl = '';
+      localStorage.removeItem(GOOGLE_URL_KEY);
+      updateGoogleDot();
+      closeGoogleModal();
+      toast('Google Planilhas desconectado.');
+    }
+
+    async function loadFromGoogleSheets() {
+      if (!googleScriptUrl) return;
+      toast('Carregando dados do Google Planilhas...');
+      try {
+        const res = await fetch(googleScriptUrl);
+        const json = await res.json();
+        if (json.status === 'ok' && Array.isArray(json.rows)) {
+          processMatrixRows(json.rows, 'Google Planilhas', 'Nuvem');
+        } else {
+          toast('Não foi possível ler os dados da planilha.', 'error');
+        }
+      } catch {
+        toast('Erro ao conectar com o Google Apps Script. Verifique a URL e permissão "Qualquer pessoa".', 'error');
+      }
+    }
+
+    async function syncDealToGoogle(st) {
+      if (!googleScriptUrl) return;
+      const statusLabel = { OPEN: 'Pendente', NEGOTIATED: 'Em acordo / Negociado', PAID: 'Quitado / Pago' };
+      const c = calcStudent(st);
+      const isPaid = st.status === 'PAID';
+      try {
+        await fetch(googleScriptUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome: st.nome,
+            orig: c.orig,
+            disc: c.disc,
+            paid: isPaid ? c.final : 0,
+            rest: isPaid ? 0 : c.final,
+            parcelas: st.parcelas || 1,
+            statusLabel: statusLabel[st.status] || st.status,
+            obs: st.obs || ''
+          })
+        });
+        toast('Acordo enviado para o Google Planilhas!', 'success');
+      } catch {
+        toast('Salvo localmente, mas falhou ao enviar para o Google.', 'error');
+      }
+    }
+
+    function parseNum(v) {
+      if (typeof v === 'number') return isNaN(v) ? 0 : Math.max(0, v);
+      if (v === null || v === undefined) return 0;
+      let s = String(v).replace(/R\$/gi, '').replace(/\s+/g, '').trim();
+      if (!s || s === '-') return 0;
+      if (s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+      else if (s.includes(',')) s = s.replace(',', '.');
+      const n = parseFloat(s);
+      return isNaN(n) || n < 0 ? 0 : n;
+    }
+
+    function isMonthHeader(h) {
+      const s = String(h || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (!s) return false;
+      return MONTH_KEYS.some(m => s === m || s.startsWith(m));
+    }
+
+    function processMatrixRows(rows, sourceName, sheetLabel) {
+      let headerIdx = -1;
+      for (let i = 0; i < Math.min(25, rows.length); i++) {
+        const mCount = rows[i].filter(c => isMonthHeader(c)).length;
+        if (mCount >= 2) { headerIdx = i; break; }
+      }
+      if (headerIdx === -1) {
+        toast('Não encontrei colunas de meses (Jan, Fev, Mar...) na planilha.', 'error');
+        return;
+      }
+
+      const headerRow = rows[headerIdx];
+      const detectedMonths = [];
+      const monthCols = [];
+      let nameCol = -1;
+      const extraCols = { orig: -1, disc: -1, paid: -1, rest: -1, parc: -1, status: -1, obs: -1 };
+      const normHeader = (s) => String(s || '').trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
+
+      headerRow.forEach((cell, idx) => {
+        const txt = String(cell || '').trim();
+        const nh = normHeader(txt);
+        if (isMonthHeader(txt)) {
+          detectedMonths.push(txt);
+          monthCols.push({ label: txt, col: idx });
+        } else if (nh.includes('VALORDEVEDOR') || nh === 'ORIGINAL' || nh.includes('VLRORIGINAL')) {
+          extraCols.orig = idx;
+        } else if (nh.includes('DESCONTO')) {
+          extraCols.disc = idx;
+        } else if (nh.includes('VALORPAGO') || nh === 'PAGO' || nh.includes('VLRPAGO')) {
+          extraCols.paid = idx;
+        } else if (nh.includes('VALORRESTANTE') || nh.includes('SALDO') || nh.includes('RESTANTE')) {
+          extraCols.rest = idx;
+        } else if (nh.includes('PARCELA')) {
+          extraCols.parc = idx;
+        } else if (nh.includes('STATUS') || nh.includes('SITUACAO')) {
+          extraCols.status = idx;
+        } else if (nh.includes('OBSERVA') || nh.includes('ACORDO') || nh === 'OBS') {
+          extraCols.obs = idx;
+        } else if (nameCol === -1 && txt) {
+          const up = txt.toUpperCase();
+          if (up.includes('ALUNO') || up.includes('NOME') || up.includes('ESTUDANTE') || up.includes('RESPONS')) {
+            nameCol = idx;
+          }
+        }
+      });
+
+      if (nameCol === -1) {
+        const monthColSet = new Set(monthCols.map(mc => mc.col));
+        let bestCol = -1, bestScore = 0;
+        const maxCols = Math.max(...rows.slice(headerIdx + 1, headerIdx + 20).map(r => r.length), 0);
+        for (let c = 0; c < maxCols; c++) {
+          if (monthColSet.has(c)) continue;
+          let score = 0;
+          for (let r = headerIdx + 1; r < Math.min(rows.length, headerIdx + 25); r++) {
+            const val = String((rows[r] && rows[r][c]) || '').trim();
+            if (val.length >= 3 && /[a-zA-ZÀ-ÿ]/.test(val)) score++;
+          }
+          if (score > bestScore) { bestScore = score; bestCol = c; }
+        }
+        nameCol = bestCol !== -1 ? bestCol : 0;
+      }
+
+      const parsed = [];
+      for (let r = headerIdx + 1; r < rows.length; r++) {
+        const row = rows[r];
+        const rawName = String(row[nameCol] || '').trim();
+        if (!rawName && !monthCols.some(mc => parseNum(row[mc.col]) > 0)) continue;
+        if (rawName.toUpperCase() === 'TOTAL') continue;
+
+        const meses = {};
+        let total = 0;
+        let hasPaidAcordo = false;
+        monthCols.forEach(mc => {
+          const rawCell = String(row[mc.col] ?? '').trim().toUpperCase();
+          if (rawCell.includes('ACORDO')) hasPaidAcordo = true;
+          const val = parseNum(row[mc.col]);
+          meses[mc.label] = val;
+          total += val;
+        });
+
+        const origFromCol = extraCols.orig !== -1 ? parseNum(row[extraCols.orig]) : 0;
+        const discFromCol = extraCols.disc !== -1 ? parseNum(row[extraCols.disc]) : 0;
+        const paidFromCol = extraCols.paid !== -1 ? parseNum(row[extraCols.paid]) : 0;
+        const parcFromCol = extraCols.parc !== -1 ? Math.max(1, parseInt(row[extraCols.parc] || '1', 10) || 1) : 1;
+        const obsFromCol = extraCols.obs !== -1 ? String(row[extraCols.obs] || '').trim() : '';
+        const rawStatus = extraCols.status !== -1 ? normHeader(row[extraCols.status]) : '';
+
+        let status = total > 0 ? 'OPEN' : 'PAID';
+        if (rawStatus.includes('QUITAD') || rawStatus.includes('PAGO') || hasPaidAcordo) status = 'PAID';
+        else if (rawStatus.includes('ACORDO') || rawStatus.includes('NEGOCIAD')) status = 'NEGOTIATED';
+
+        parsed.push({
+          id: 'st_' + r,
+          nome: rawName || `Aluno Linha ${r + 1}`,
+          meses,
+          origImportado: origFromCol,
+          pagoImportado: paidFromCol,
+          discType: 'fixed',
+          discVal: discFromCol,
+          parcelas: parcFromCol,
+          status,
+          obs: obsFromCol
+        });
+      }
+
+      months = detectedMonths;
+      students = parsed;
+      document.getElementById('baseStatus').textContent = `${sourceName} • ${sheetLabel} • ${students.length} aluno(s) • ${months.length} meses`;
+      renderTable();
+      if (isReportView) renderReport();
+      toast(`Carregado: ${students.length} alunos e ${months.length} meses!`, 'success');
+    }
+
+    function processWorkbook(wb, sourceName, forcedSheetName = null) {
+      lastWorkbook = wb;
+      lastSourceName = sourceName;
+      const sheetSel = document.getElementById('sheetSelector');
+      if (wb.SheetNames.length > 1) {
+        sheetSel.innerHTML = wb.SheetNames.map(n => `<option value="${n}" class="text-slate-900">${n}</option>`).join('');
+        sheetSel.classList.remove('hidden');
+      } else {
+        sheetSel.classList.add('hidden');
+      }
+
+      let targetSheet = forcedSheetName;
+      let rows = [];
+      const sheetsToScan = forcedSheetName ? [forcedSheetName] : wb.SheetNames;
+      for (const sName of sheetsToScan) {
+        const ws = wb.Sheets[sName];
+        const sRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        const hasMonths = sRows.slice(0, 25).some(r => r.filter(c => isMonthHeader(c)).length >= 2);
+        if (hasMonths) { targetSheet = sName; rows = sRows; break; }
+      }
+      if (!rows.length) { toast('Não encontrei colunas de meses na planilha.', 'error'); return; }
+      if (wb.SheetNames.length > 1) sheetSel.value = targetSheet;
+      processMatrixRows(rows, sourceName, `Aba: ${targetSheet}`);
+    }
+
+    function switchWorkbookSheet(sheetName) {
+      if (lastWorkbook && sheetName) processWorkbook(lastWorkbook, lastSourceName, sheetName);
+    }
+
+    function handleFileImport(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          processWorkbook(wb, file.name);
+        } catch { toast('Erro ao ler a planilha.', 'error'); }
+      };
+      reader.readAsArrayBuffer(file);
+      e.target.value = '';
+    }
+
+    function calcStudent(st) {
+      let sumMonths = 0;
+      months.forEach(m => { sumMonths += Number(st.meses[m] || 0); });
+      const orig = sumMonths > 0 ? sumMonths : Number(st.origImportado || 0);
+      const disc = orig > 0 ? (st.discType === 'percent' ? (orig * Math.min(100, st.discVal)) / 100 : Math.min(orig, st.discVal)) : 0;
+      const final = Math.max(0, orig - disc);
+      return { orig, disc, final };
+    }
+
+    function renderTable() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const filtered = students.filter(st => !q || st.nome.toLowerCase().includes(q));
+      document.getElementById('countBadge').textContent = `${filtered.length} aluno(s)`;
+
+      document.getElementById('tableHead').innerHTML = `
+        <tr>
+          <th class="px-3 py-2.5 sticky left-0 bg-cm2j-navy z-20 min-w-[170px] max-w-[230px]">Aluno</th>
+          ${months.map(m => `<th class="px-1.5 py-2.5 text-center whitespace-nowrap">${m}</th>`).join('')}
+          <th class="px-2.5 py-2.5 text-right whitespace-nowrap">Total</th>
+          <th class="px-2.5 py-2.5 text-center whitespace-nowrap sticky right-0 bg-cm2j-navy z-20">Ação</th>
+        </tr>
+      `;
+
+      if (!students.length) {
+        document.getElementById('tableBody').innerHTML = `
+          <tr>
+            <td colspan="${months.length + 3}" class="px-6 py-12 text-center text-slate-500 dark:text-slate-400 text-sm">
+              Clique em <strong>Importar Planilha</strong> ou em <strong>Google Planilhas</strong> no topo para carregar os alunos.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      if (!filtered.length) {
+        document.getElementById('tableBody').innerHTML = `
+          <tr>
+            <td colspan="${months.length + 3}" class="px-6 py-10 text-center text-slate-500 dark:text-slate-400 text-sm">
+              Nenhum aluno encontrado para "${q}".
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      document.getElementById('tableBody').innerHTML = filtered.map(st => {
+        const c = calcStudent(st);
+        return `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+            <td class="px-3 py-2 font-bold text-cm2j-navy dark:text-white whitespace-nowrap sticky left-0 bg-white dark:bg-cm2j-cardDark z-10 border-r border-slate-200 dark:border-slate-800 max-w-[230px] truncate" title="${st.nome}">
+              ${st.nome}
+              ${st.status === 'NEGOTIATED' ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[9px] font-bold">ACORDO</span>' : ''}
+              ${st.status === 'PAID' && c.orig > 0 ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold">QUITADO</span>' : ''}
+            </td>
+            ${months.map(m => {
+              const v = Number(st.meses[m] || 0);
+              return v > 0
+                ? `<td class="px-1.5 py-2 text-center bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 font-bold whitespace-nowrap">${fmt(v).replace('R$ ', 'R$')}</td>`
+                : `<td class="px-1.5 py-2 text-center bg-emerald-50 dark:bg-emerald-950/25 text-emerald-700 dark:text-emerald-400 font-semibold whitespace-nowrap">PAGO</td>`;
+            }).join('')}
+            <td class="px-2.5 py-2 text-right whitespace-nowrap border-l border-slate-200 dark:border-slate-800">
+              ${c.disc > 0 ? `<div class="text-[9px] line-through text-slate-400">${fmt(c.orig)}</div>` : ''}
+              <div class="font-extrabold ${st.status === 'PAID' ? 'text-emerald-600 dark:text-emerald-400' : (c.final > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400')}">
+                ${st.status === 'PAID' && c.orig > 0 ? `PAGO (${fmt(c.final)})` : fmt(c.final)}
+              </div>
+            </td>
+            <td class="px-2.5 py-2 text-center whitespace-nowrap sticky right-0 bg-white dark:bg-cm2j-cardDark z-10 border-l border-slate-200 dark:border-slate-800">
+              <button onclick="openModal('${st.id}')" class="px-2.5 py-1.5 rounded-lg bg-cm2j-navy hover:bg-cm2j-navyLight dark:bg-cm2j-gold dark:hover:bg-amber-400 text-white dark:text-cm2j-navy text-[11px] font-bold transition">
+                Negociar
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openModal(id) {
+      const st = students.find(s => s.id === id);
+      if (!st) return;
+      currentEditId = id;
+      document.getElementById('negName').textContent = st.nome;
+      document.getElementById('negDiscType').value = st.discType;
+      document.getElementById('negDiscVal').value = st.discVal;
+      document.getElementById('negInst').value = st.parcelas;
+      document.getElementById('negStatus').value = st.status;
+      document.getElementById('negObs').value = st.obs || '';
+      document.getElementById('negMonthsGrid').innerHTML = months.map(m => {
+        const v = Number(st.meses[m] || 0);
+        return `<div class="px-2 py-1.5 rounded-lg text-center text-[11px] font-bold ${v > 0 ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">${m}: ${v > 0 ? fmt(v) : 'PAGO'}</div>`;
+      }).join('');
+      recalcModal();
+      const modal = document.getElementById('negotiateModal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('negotiateModal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+    }
+
+    function setQuickDisc(p) {
+      document.getElementById('negDiscType').value = 'percent';
+      document.getElementById('negDiscVal').value = p;
+      recalcModal();
+    }
+
+    function recalcModal() {
+      const st = students.find(s => s.id === currentEditId);
+      if (!st) return;
+      const sumMonths = months.reduce((a, m) => a + Number(st.meses[m] || 0), 0);
+      const orig = sumMonths > 0 ? sumMonths : Number(st.origImportado || 0);
+      const t = document.getElementById('negDiscType').value;
+      const v = Number(document.getElementById('negDiscVal').value) || 0;
+      const p = Math.max(1, parseInt(document.getElementById('negInst').value || '1', 10));
+      const disc = t === 'percent' ? (orig * Math.min(100, v)) / 100 : Math.min(orig, v);
+      const fin = Math.max(0, orig - disc);
+      document.getElementById('negSumOrig').textContent = fmt(orig);
+      document.getElementById('negSumDisc').textContent = '-' + fmt(disc);
+      document.getElementById('negSumFinal').textContent = fmt(fin);
+      document.getElementById('negSumInst').textContent = p > 1 ? `Em ${p}x de ${fmt(fin / p)}` : 'Pagamento à vista';
+    }
+
+    function saveDeal() {
+      const st = students.find(s => s.id === currentEditId);
+      if (!st) return;
+      st.discType = document.getElementById('negDiscType').value;
+      st.discVal = Number(document.getElementById('negDiscVal').value) || 0;
+      st.parcelas = Math.max(1, parseInt(document.getElementById('negInst').value || '1', 10));
+      st.status = document.getElementById('negStatus').value;
+      st.obs = document.getElementById('negObs').value.trim();
+      closeModal();
+      renderTable();
+      if (isReportView) renderReport();
+      toast('Acordo salvo com sucesso!', 'success');
+      if (googleScriptUrl) syncDealToGoogle(st);
+    }
+
+    function copyWhatsApp() {
+      const st = students.find(s => s.id === currentEditId);
+      if (!st) return;
+      const openM = months.filter(m => Number(st.meses[m] || 0) > 0).join(', ') || 'Nenhum';
+      const orig = months.reduce((a, m) => a + Number(st.meses[m] || 0), 0);
+      const t = document.getElementById('negDiscType').value;
+      const v = Number(document.getElementById('negDiscVal').value) || 0;
+      const p = Math.max(1, parseInt(document.getElementById('negInst').value || '1', 10));
+      const disc = t === 'percent' ? (orig * Math.min(100, v)) / 100 : Math.min(orig, v);
+      const fin = Math.max(0, orig - disc);
+      const ta = document.createElement('textarea');
+      ta.value = `*Colégio Militar 2 de Julho*\nProposta para regularização de *${st.nome}*:\n• Meses pendentes: ${openM}\n• Valor original: ${fmt(orig)}\n• Desconto: -${fmt(disc)}\n• *Valor final: ${fmt(fin)}*\n• ${p > 1 ? `Parcelamento: ${p}x de ${fmt(fin / p)}` : 'Pagamento à vista'}`;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Proposta copiada para o WhatsApp!', 'success'); } catch {}
+      document.body.removeChild(ta);
+    }
+
+    function exportExcel() {
+      if (!students.length) { toast('Importe uma planilha primeiro.', 'error'); return; }
+      const statusLabel = { OPEN: 'Pendente', NEGOTIATED: 'Em acordo / Negociado', PAID: 'Quitado / Pago' };
+      const rows = students.map(st => {
+        const c = calcStudent(st);
+        const isPaid = st.status === 'PAID';
+        const r = { Aluno: st.nome };
+        months.forEach(m => {
+          const val = Number(st.meses[m] || 0);
+          r[m] = val > 0 ? (isPaid ? 'PAGO (Acordo)' : val) : 'PAGO';
+        });
+        r.Valor_Devedor_Original = c.orig;
+        r.Desconto_Aplicado = c.disc;
+        r.Valor_Pago = isPaid ? c.final : 0;
+        r.Valor_Restante = isPaid ? 0 : c.final;
+        r.Parcelas = st.parcelas || 1;
+        r.Status = statusLabel[st.status] || st.status;
+        r.Observacoes_Acordo = st.obs || '';
+        return r;
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Negociacoes_2026');
+      XLSX.writeFile(wb, 'CMCB12_Negociacoes_2026.xlsx');
+      toast('Excel exportado com valores pagos, devedores e acordos!', 'success');
+    }
+
+    function toggleReportView() {
+      isReportView = !isReportView;
+      document.getElementById('viewMain').classList.toggle('hidden', isReportView);
+      document.getElementById('viewReport').classList.toggle('hidden', !isReportView);
+      document.getElementById('btnToggleViewLabel').textContent = isReportView ? 'Voltar p/ Tabela' : 'Relatório';
+      if (isReportView) renderReport();
+    }
+
+    function getReportRows() {
+      const f = document.getElementById('reportStatusFilter')?.value || 'ALL';
+      return students.filter(st => f === 'ALL' || st.status === f);
+    }
+
+    function renderReport() {
+      const rows = getReportRows();
+      const statusLabel = { OPEN: 'Pendente', NEGOTIATED: 'Em Acordo', PAID: 'Quitado / Pago' };
+      const statusClass = {
+        OPEN: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+        NEGOTIATED: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+        PAID: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+      };
+
+      let sumOrig = 0, sumDisc = 0, sumPaid = 0, sumRest = 0;
+      let countPaid = 0, countNeg = 0, countOpen = 0;
+      rows.forEach(st => {
+        const c = calcStudent(st);
+        const isPaid = st.status === 'PAID';
+        sumOrig += c.orig; sumDisc += c.disc;
+        sumPaid += isPaid ? c.final : 0; sumRest += isPaid ? 0 : c.final;
+        if (st.status === 'PAID') countPaid++;
+        else if (st.status === 'NEGOTIATED') countNeg++;
+        else countOpen++;
+      });
+
+      document.getElementById('reportKpis').innerHTML = `
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 border-l-4 border-l-cm2j-navy p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Devedor Original</div>
+          <div class="text-xl font-extrabold text-cm2j-navy dark:text-white mt-1">${fmt(sumOrig)}</div>
+          <div class="text-[11px] text-slate-500 mt-1">${rows.length} aluno(s) listado(s)</div>
+        </div>
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 border-l-4 border-l-cm2j-gold p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Descontos Concedidos</div>
+          <div class="text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">${fmt(sumDisc)}</div>
+          <div class="text-[11px] text-slate-500 mt-1">${countNeg} em acordo</div>
+        </div>
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 border-l-4 border-l-emerald-500 p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Total Pago / Quitado</div>
+          <div class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">${fmt(sumPaid)}</div>
+          <div class="text-[11px] text-slate-500 mt-1">${countPaid} quitado(s)</div>
+        </div>
+        <div class="bg-white dark:bg-cm2j-cardDark rounded-2xl border border-slate-200 dark:border-slate-800 border-l-4 border-l-rose-500 p-4 shadow-sm">
+          <div class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Saldo a Receber</div>
+          <div class="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">${fmt(sumRest)}</div>
+          <div class="text-[11px] text-slate-500 mt-1">${countOpen} pendente(s)</div>
+        </div>
+      `;
+
+      const tbody = document.getElementById('reportTableBody');
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="px-6 py-10 text-center text-slate-500 dark:text-slate-400">Nenhum aluno para exibir neste filtro.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows.map(st => {
+        const c = calcStudent(st);
+        const isPaid = st.status === 'PAID';
+        const openM = months.filter(m => Number(st.meses[m] || 0) > 0).join(', ') || 'Nenhum';
+        return `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+            <td class="px-3 py-2.5 font-bold text-cm2j-navy dark:text-white whitespace-nowrap">${st.nome}</td>
+            <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300">${openM}</td>
+            <td class="px-3 py-2.5 text-right whitespace-nowrap">${fmt(c.orig)}</td>
+            <td class="px-3 py-2.5 text-right whitespace-nowrap text-amber-600 dark:text-amber-400">${c.disc > 0 ? '-' + fmt(c.disc) : 'R$ 0,00'}</td>
+            <td class="px-3 py-2.5 text-right whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">${fmt(isPaid ? c.final : 0)}</td>
+            <td class="px-3 py-2.5 text-right whitespace-nowrap font-bold text-rose-600 dark:text-rose-400">${fmt(isPaid ? 0 : c.final)}</td>
+            <td class="px-3 py-2.5 text-center">${st.parcelas || 1}x</td>
+            <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${statusClass[st.status] || statusClass.OPEN}">${statusLabel[st.status] || st.status}</span></td>
+            <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300">${st.obs || '—'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportReportPDF() {
+      const rows = getReportRows();
+      if (!rows.length) { toast('Importe uma planilha primeiro.', 'error'); return; }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'landscape' });
+      const statusLabel = { OPEN: 'Pendente', NEGOTIATED: 'Em Acordo', PAID: 'Quitado / Pago' };
+
+      let sumOrig = 0, sumDisc = 0, sumPaid = 0, sumRest = 0;
+      rows.forEach(st => {
+        const c = calcStudent(st);
+        const isPaid = st.status === 'PAID';
+        sumOrig += c.orig; sumDisc += c.disc;
+        sumPaid += isPaid ? c.final : 0; sumRest += isPaid ? 0 : c.final;
+      });
+
+      doc.setFillColor(15, 41, 66);
+      doc.rect(0, 0, 297, 22, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(13);
+      doc.text('COLÉGIO MILITAR 2 DE JULHO • PRESTAÇÃO DE CONTAS (MENSALIDADES 2026)', 14, 10);
+      doc.setFontSize(8.5);
+      doc.setTextColor(234, 179, 8);
+      doc.text(`Emitido em ${new Date().toLocaleDateString('pt-BR')}  |  Original: ${fmt(sumOrig)}  |  Descontos: ${fmt(sumDisc)}  |  Pago: ${fmt(sumPaid)}  |  Saldo: ${fmt(sumRest)}`, 14, 17);
+
+      doc.autoTable({
+        startY: 27,
+        head: [['Aluno', 'Meses Pendentes', 'Original', 'Desconto', 'Pago', 'Saldo', 'Parc.', 'Status', 'Observações']],
+        body: rows.map(st => {
+          const c = calcStudent(st);
+          const isPaid = st.status === 'PAID';
+          const openM = months.filter(m => Number(st.meses[m] || 0) > 0).join(', ') || 'Nenhum';
+          return [st.nome, openM, fmt(c.orig), fmt(c.disc), fmt(isPaid ? c.final : 0), fmt(isPaid ? 0 : c.final), `${st.parcelas || 1}x`, statusLabel[st.status] || st.status, st.obs || ''];
+        }),
+        styles: { fontSize: 7.2 },
+        headStyles: { fillColor: [15, 41, 66] }
+      });
+
+      doc.save('CMCB12_Prestacao_de_Contas_2026.pdf');
+      toast('PDF de Prestação de Contas baixado!', 'success');
+    }
+
+    function toggleTheme() { document.documentElement.classList.toggle('dark'); }
+
+    // ==================== SEGURANÇA & LOGIN (SHA-256 + BLOQUEIO) ====================
+    const AUTH_USER = 'admin@escola.com';
+    const AUTH_SALT = 'cmcb12_sec_2026_';
+    const AUTH_PASS_PLAIN = '1q2w3e4r@Ç$#*&';
+    const AUTH_SESSION_KEY = 'cmcb12_auth_ok';
+    const AUTH_LOCK_KEY = 'cmcb12_auth_lock';
+    let failedAttempts = 0;
+
+    async function sha256Hex(str) {
+      const buf = new TextEncoder().encode(str);
+      const hash = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function toggleLoginPass() {
+      const inp = document.getElementById('loginPass');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function showLoginError(msg) {
+      const el = document.getElementById('loginError');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function unlockApp() {
+      document.getElementById('loginOverlay').classList.add('hidden');
+      document.getElementById('appContainer').classList.remove('hidden');
+      updateGoogleDot();
+      renderTable();
+      loadFromGoogleSheets();
+    }
+
+    function logoutSystem() {
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      document.getElementById('appContainer').classList.add('hidden');
+      document.getElementById('loginOverlay').classList.remove('hidden');
+      document.getElementById('loginPass').value = '';
+      document.getElementById('loginError').classList.add('hidden');
+      toast('Sessão encerrada com segurança.');
+    }
+
+    async function handleSecureLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+
+      const lockUntil = Number(localStorage.getItem(AUTH_LOCK_KEY) || 0);
+      if (Date.now() < lockUntil) {
+        const secs = Math.ceil((lockUntil - Date.now()) / 1000);
+        showLoginError(`Muitas tentativas incorretas. Aguarde ${secs}s para tentar novamente.`);
+        return;
+      }
+
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const pass = document.getElementById('loginPass').value;
+
+      const inputHash = await sha256Hex(AUTH_SALT + pass);
+      const validHash = await sha256Hex(AUTH_SALT + AUTH_PASS_PLAIN);
+
+      if (email === AUTH_USER && inputHash === validHash) {
+        failedAttempts = 0;
+        localStorage.removeItem(AUTH_LOCK_KEY);
+        sessionStorage.setItem(AUTH_SESSION_KEY, '1');
+        unlockApp();
+      } else {
+        failedAttempts++;
+        if (failedAttempts >= 5) {
+          localStorage.setItem(AUTH_LOCK_KEY, String(Date.now() + 30000));
+          failedAttempts = 0;
+          showLoginError('Acesso bloqueado por 30 segundos após 5 tentativas inválidas.');
+        } else {
+          showLoginError(`Usuário ou senha inválidos. (${failedAttempts}/5 tentativas)`);
+        }
+      }
+    }
+
+    if (sessionStorage.getItem(AUTH_SESSION_KEY) === '1') {
+      unlockApp();
+    }
+  </script>
+</body>
+</html>
