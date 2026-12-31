@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Consulta &amp; Negociação de Mensalidades | CMCB12</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f2942'/%3E%3Cpath d='M32 10L50 18V32C50 44.5 42.3 53.5 32 57C21.7 53.5 14 44.5 14 32V18L32 10Z' fill='%23d4a017'/%3E%3Cpath d='M32 15L45 20.8V32C45 41.3 39.4 48.2 32 51.3C24.6 48.2 19 41.3 19 32V20.8L32 15Z' fill='%230f2942'/%3E%3Cpath d='M25 32L30 37L39 27' fill='none' stroke='%23d4a017' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -178,10 +179,6 @@
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Baixar PDF
             </button>
-            <button onclick="exportExcel()" class="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Baixar Excel
-            </button>
           </div>
         </div>
 
@@ -315,6 +312,11 @@
           <button onclick="copyWhatsApp()" class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">Copiar Proposta WhatsApp</button>
           <button onclick="saveDeal()" class="h-11 rounded-xl bg-cm2j-navy hover:bg-cm2j-navyLight text-white text-xs font-bold transition">Salvar Acordo</button>
         </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-700">
+          <button onclick="generateReceiptPDF()" class="h-10 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition">Gerar Recibo (PDF)</button>
+          <button onclick="copyReceiptWhatsApp()" class="h-10 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold transition">Copiar Recibo WhatsApp</button>
+        </div>
       </div>
     </div>
   </div>
@@ -322,7 +324,7 @@
   <script>
     const MONTH_KEYS = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
     const GOOGLE_URL_KEY = 'cmcb12_google_script_url';
-    let googleScriptUrl = 'https://script.google.com/macros/s/AKfycbxQR9lP0ms5UxfCBh5DarJyu34fOsyjWe4k7N-1yFQuhR0UtDTs_SI6kM0PVafQC9Fk/exec';
+    let googleScriptUrl = 'https://script.google.com/macros/s/AKfycbzU6H0fBFwsOlxe6nHdo7v0pLQDneoKAhjsEVYuRZsqrZ5pSUYjTxkYv46XM1MIrs_c2w/exec';
     let months = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
     let students = [];
     let currentEditId = null;
@@ -713,7 +715,7 @@
       const sumMonths = months.reduce((a, m) => a + Number(st.meses[m] || 0), 0);
       const orig = sumMonths > 0 ? sumMonths : Number(st.origImportado || 0);
       const t = document.getElementById('negDiscType').value;
-      const v = Number(document.getElementById('negDiscVal').value) || 0;
+      const v = parseNum(document.getElementById('negDiscVal').value);
       const p = Math.max(1, parseInt(document.getElementById('negInst').value || '1', 10));
       const disc = t === 'percent' ? (orig * Math.min(100, v)) / 100 : Math.min(orig, v);
       const fin = Math.max(0, orig - disc);
@@ -727,7 +729,7 @@
       const st = students.find(s => s.id === currentEditId);
       if (!st) return;
       st.discType = document.getElementById('negDiscType').value;
-      st.discVal = Number(document.getElementById('negDiscVal').value) || 0;
+      st.discVal = parseNum(document.getElementById('negDiscVal').value);
       st.parcelas = Math.max(1, parseInt(document.getElementById('negInst').value || '1', 10));
       st.status = document.getElementById('negStatus').value;
       st.obs = document.getElementById('negObs').value.trim();
@@ -739,21 +741,150 @@
     }
 
     function copyWhatsApp() {
-      const st = students.find(s => s.id === currentEditId);
-      if (!st) return;
-      const openM = months.filter(m => Number(st.meses[m] || 0) > 0).join(', ') || 'Nenhum';
-      const orig = months.reduce((a, m) => a + Number(st.meses[m] || 0), 0);
-      const t = document.getElementById('negDiscType').value;
-      const v = Number(document.getElementById('negDiscVal').value) || 0;
+      const r = getCurrentReceiptData();
+      if (!r) return;
       const p = Math.max(1, parseInt(document.getElementById('negInst').value || '1', 10));
-      const disc = t === 'percent' ? (orig * Math.min(100, v)) / 100 : Math.min(orig, v);
-      const fin = Math.max(0, orig - disc);
       const ta = document.createElement('textarea');
-      ta.value = `*Colégio Militar 2 de Julho*\nProposta para regularização de *${st.nome}*:\n• Meses pendentes: ${openM}\n• Valor original: ${fmt(orig)}\n• Desconto: -${fmt(disc)}\n• *Valor final: ${fmt(fin)}*\n• ${p > 1 ? `Parcelamento: ${p}x de ${fmt(fin / p)}` : 'Pagamento à vista'}`;
+      ta.value =
+        `*Colégio Militar 2 de Julho (CMCB12)*\n` +
+        `Proposta para regularização de *${r.nome}*:\n` +
+        `• Meses pendentes: ${r.meses}\n` +
+        `• Valor original: ${fmt(r.orig)}\n` +
+        `• Desconto aplicado: -${fmt(r.disc)}\n` +
+        `• *Valor final: ${fmt(r.fin)}*\n` +
+        `• ${p > 1 ? `Parcelamento: ${p}x de ${fmt(r.fin / p)}` : 'Pagamento à vista'}`;
       ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select();
       try { document.execCommand('copy'); toast('Proposta copiada para o WhatsApp!', 'success'); } catch {}
       document.body.removeChild(ta);
+    }
+
+    function getCurrentReceiptData() {
+      const st = students.find(s => s.id === currentEditId);
+      if (!st) return null;
+      const openM = months.filter(m => Number(st.meses[m] || 0) > 0).join(', ') || 'Acordo 2026';
+      const sumMonths = months.reduce((a, m) => a + Number(st.meses[m] || 0), 0);
+      const orig = sumMonths > 0 ? sumMonths : Number(st.origImportado || 0);
+      const t = document.getElementById('negDiscType').value;
+      const v = parseNum(document.getElementById('negDiscVal').value);
+      const disc = t === 'percent' ? (orig * Math.min(100, v)) / 100 : Math.min(orig, v);
+      const fin = Math.max(0, orig - disc);
+      const hoje = new Date();
+      return {
+        nome: st.nome,
+        meses: openM,
+        orig,
+        disc,
+        fin,
+        obs: document.getElementById('negObs').value.trim(),
+        dataStr: hoje.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
+        geradoEm: hoje.toLocaleString('pt-BR'),
+        numRecibo: Math.floor(10000 + Math.random() * 89999)
+      };
+    }
+
+    function copyReceiptWhatsApp() {
+      const r = getCurrentReceiptData();
+      if (!r) return;
+      const ta = document.createElement('textarea');
+      ta.value =
+        `*ASSOCIAÇÃO DE PAIS E AMIGOS DO CMCB XII*\n` +
+        `CNPJ nº 70.437.115/0001-23\n` +
+        `*RECIBO DE PAGAMENTO — ✓ PAGO*\n\n` +
+        `• *Aluno(a):* ${r.nome}\n` +
+        `• *Referência:* ${r.meses}\n` +
+        `• *Data:* ${r.dataStr}\n` +
+        `• *Valor original:* ${fmt(r.orig)}\n` +
+        `• *Desconto aplicado:* -${fmt(r.disc)}\n` +
+        `• *Valor pago:* ${fmt(r.fin)}\n` +
+        (r.obs ? `• *Obs.:* ${r.obs}\n` : '') +
+        `\nComprovante nº ${r.numRecibo}\nPaço do Lumiar/MA`;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Recibo copiado para o WhatsApp!', 'success'); } catch {}
+      document.body.removeChild(ta);
+    }
+
+    function generateReceiptPDF() {
+      const r = getCurrentReceiptData();
+      if (!r) return;
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [148, 210] });
+
+      // Cabeçalho
+      doc.setFillColor(185, 28, 28);
+      doc.rect(0, 0, 148, 44, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(10);
+      doc.text('ASSOCIAÇÃO DE PAIS E AMIGOS DO CMCB XII', 74, 12, { align: 'center' });
+      doc.setFontSize(18);
+      doc.setFont(undefined, 'bold');
+      doc.text('Recibo de Pagamento', 74, 22, { align: 'center' });
+      doc.setFont(undefined, 'normal');
+      doc.setFontSize(9);
+      doc.text('Pagamento confirmado', 74, 30, { align: 'center' });
+      doc.setFontSize(8.5);
+      doc.text('CNPJ nº 70.437.115/0001-23', 74, 37, { align: 'center' });
+
+      // Selo PAGO
+      doc.setDrawColor(16, 185, 129);
+      doc.setFillColor(236, 253, 245);
+      doc.roundedRect(54, 50, 40, 10, 5, 5, 'FD');
+      doc.setTextColor(4, 120, 87);
+      doc.setFontSize(10);
+      doc.setFont(undefined, 'bold');
+      doc.text('PAGO', 74, 56.7, { align: 'center' });
+
+      // Dados
+      doc.setDrawColor(226, 232, 240);
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(12, 66, 124, 62, 4, 4, 'FD');
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.setFont(undefined, 'normal');
+      doc.text('Aluno(a):', 18, 76);
+      doc.text('Referência:', 18, 86);
+      doc.text('Data:', 18, 96);
+      doc.text('Valor original:', 18, 106);
+      doc.text('Desconto:', 18, 116);
+      doc.text('Observações:', 18, 124);
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont(undefined, 'bold');
+      doc.text(r.nome, 130, 76, { align: 'right', maxWidth: 85 });
+      doc.text(r.meses, 130, 86, { align: 'right', maxWidth: 85 });
+      doc.text(r.dataStr, 130, 96, { align: 'right' });
+      doc.text(fmt(r.orig), 130, 106, { align: 'right' });
+      doc.setTextColor(r.disc > 0 ? 180 : 100, r.disc > 0 ? 83 : 116, r.disc > 0 ? 9 : 139);
+      doc.text(r.disc > 0 ? `-${fmt(r.disc)}` : 'R$ 0,00', 130, 116, { align: 'right' });
+      doc.setTextColor(15, 23, 42);
+      doc.setFont(undefined, 'normal');
+      doc.text(r.obs || 'Acordo registrado no sistema', 130, 124, { align: 'right', maxWidth: 85 });
+
+      // Valor
+      doc.setDrawColor(254, 202, 202);
+      doc.setFillColor(254, 242, 242);
+      doc.roundedRect(12, 136, 124, 34, 4, 4, 'FD');
+      doc.setTextColor(100, 116, 139);
+      doc.setFontSize(9);
+      doc.text('Valor pago pelo associado', 74, 147, { align: 'center' });
+      doc.setTextColor(153, 27, 27);
+      doc.setFontSize(22);
+      doc.setFont(undefined, 'bold');
+      doc.text(fmt(r.fin), 74, 160, { align: 'center' });
+
+      // Rodapé
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(10);
+      doc.text(`Paço do Lumiar, ${r.dataStr}.`, 74, 184, { align: 'center' });
+      doc.setTextColor(148, 163, 184);
+      doc.setFontSize(7.5);
+      doc.setFont(undefined, 'normal');
+      doc.text(`Comprovante nº ${r.numRecibo}`, 74, 193, { align: 'center' });
+      doc.text(`Documento gerado em ${r.geradoEm}`, 74, 198, { align: 'center' });
+
+      doc.save(`Recibo_${r.nome.replace(/\s+/g, '_')}.pdf`);
+      toast('Recibo em PDF gerado com sucesso!', 'success');
     }
 
     function exportExcel() {
